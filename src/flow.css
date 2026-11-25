@@ -1,0 +1,111 @@
+/* Typography of the book text. Loaded inside the shadow root after the
+   publisher's CSS. Rules wrapped in :where() have low specificity so the
+   publisher's class-based styling (centred lines, no-indent paragraphs…)
+   still wins; !important is only used for the core reading typography. */
+
+:host { display: block; }
+
+.flow {
+  --serif: var(--book-font);   /* the reader's chosen typeface, set per book */
+  width: var(--clip-w);
+  height: var(--text-h);
+  column-count: var(--cols);
+  column-gap: var(--gap);
+  column-fill: auto;
+  font-family: var(--serif);
+  font-size: var(--font);
+  line-height: var(--lh);
+  color: #2b2620;
+  text-align: justify;
+  hyphens: auto;
+  -webkit-hyphens: auto;
+  font-kerning: normal;
+  font-variant-ligatures: common-ligatures;
+  font-variant-numeric: oldstyle-nums;
+  text-rendering: optimizeLegibility;
+  overflow-wrap: break-word;
+  widows: 2;
+  orphans: 2;
+}
+
+.flow ::selection { background: rgba(176, 132, 58, .3); }
+
+/* Every chapter file starts on a new page. */
+.op-chapter + .op-chapter { break-before: column; -webkit-column-break-before: always; }
+.op-titled { padding-top: calc(var(--lh) * 3); }
+.op-end { display: block; height: 0; }
+
+.flow :is(p, li, blockquote, dd, dt, div, section, article, h1, h2, h3, h4, h5, h6, td, th) {
+  font-family: var(--serif) !important;
+}
+.flow :is(p, li, dd, dt) {
+  line-height: var(--lh) !important;
+  color: inherit !important;
+}
+
+:where(.flow) p { margin: 0; text-indent: 1.4em; text-align: justify; }
+:where(.flow) :is(h1, h2, h3, h4, h5, h6, hr, blockquote, figure, table) + p,
+:where(.flow) p.op-opening { text-indent: 0; }
+
+:where(.flow) :is(h1, h2, h3) {
+  margin: 0 0 calc(var(--lh) * 1.5);
+  font-weight: 400;
+  line-height: 1.25;
+  text-align: center;
+  text-indent: 0;
+  hyphens: manual;
+  -webkit-hyphens: manual;
+  break-after: avoid;
+}
+:where(.flow) h1 { font-size: 1.75em; letter-spacing: .01em; }
+:where(.flow) h2 { font-size: 1.4em; }
+:where(.flow) h3 { font-size: 1.15em; font-style: italic; }
+:where(.flow) :is(h4, h5, h6) { margin: var(--lh) 0 .4em; font-size: 1em; font-weight: 600; break-after: avoid; }
+
+/* First paragraph of a chapter: drop cap and small capitals. */
+.op-opening::first-letter {
+  float: left;
+  font-size: calc(var(--lh) * 2.15);
+  line-height: .8;
+  padding: .08em .07em 0 0;
+  color: #5a2416;
+}
+.op-opening::first-line { font-variant-caps: small-caps; letter-spacing: .03em; }
+
+:where(.flow) blockquote { margin: calc(var(--lh) * .5) 1.4em; font-size: .95em; }
+:where(.flow) :is(ul, ol) { margin: calc(var(--lh) * .5) 0; padding-left: 1.6em; }
+:where(.flow) hr {
+  height: var(--lh); margin: calc(var(--lh) * .5) 0; border: 0;
+  text-align: center; overflow: visible; color: #7d6e58;
+}
+:where(.flow) hr::before { content: "*\2003*\2003*"; }
+
+.flow a { color: #7a3220 !important; text-decoration: none !important; }
+:where(.flow) sup { line-height: 0; font-size: .7em; }
+:where(.flow) :is(pre, code, kbd, samp) { font-family: ui-monospace, "DejaVu Sans Mono", monospace; font-size: .82em; }
+:where(.flow) pre { white-space: pre-wrap; text-align: left; }
+:where(.flow) table { border-collapse: collapse; font-size: .9em; margin: calc(var(--lh) * .5) auto; }
+:where(.flow) :is(td, th) { padding: .15em .5em; }
+
+/* Pictures never overflow a page. */
+.flow :is(img, svg, video) {
+  max-width: 100%;
+  max-height: var(--text-h);
+  height: auto;
+  object-fit: contain;
+  break-inside: avoid;
+}
+:where(.flow) figure { margin: calc(var(--lh) * .5) 0; text-align: center; break-inside: avoid; }
+
+/* A chapter that is just a picture (cover, plates) is centred on its page. */
+.op-plate {
+  height: var(--text-h);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  overflow: hidden;
+}
+.op-plate :is(div, p, figure) { margin: 0; text-indent: 0; }
+.op-plate img { display: block; margin: 0 auto; }
+.op-plate svg { width: 100%; height: var(--text-h); }

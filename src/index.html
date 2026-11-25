@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>One Page</title>
+  <link rel="stylesheet" href="vendor/fonts.css">
+  <link rel="stylesheet" href="style.css">
+  <script src="vendor/jszip.min.js"></script>
+  <script src="reader.js" defer></script>
+</head>
+<body>
+  <main id="desk">
+    <section id="welcome">
+      <p class="eyebrow">One Page</p>
+
+      <div id="continue" hidden>
+        <p class="label">Continue reading</p>
+        <h1 id="continue-title"></h1>
+        <p id="continue-meta"></p>
+        <button type="button" id="continue-button" class="primary">Continue</button>
+      </div>
+      <h1 id="empty-title">No books yet</h1>
+
+      <p class="open-line">
+        <button type="button" id="choose">Open a book…</button>
+        <span>or drop an EPUB file anywhere in this window</span>
+      </p>
+
+      <div id="shelf" hidden>
+        <div class="shelf-head">
+          <h2>Your books</h2>
+          <input type="search" id="shelf-filter" placeholder="Find a book  /" aria-label="Find a book by title or author" spellcheck="false" autocomplete="off" hidden>
+        </div>
+        <ol id="shelf-list"></ol>
+        <p id="shelf-empty" hidden>No books match.</p>
+        <button type="button" id="shelf-more" hidden></button>
+      </div>
+      <p class="hint">While reading, move the mouse to the top edge for controls · F11 full screen</p>
+    </section>
+
+    <div id="book" hidden>
+      <div class="binding"></div>
+      <div class="edges left"></div>
+      <div class="edges right"></div>
+      <div class="page verso"><div class="head"></div><div class="folio"></div></div>
+      <div class="page recto"><div class="head"></div><div class="folio"></div></div>
+      <div class="spine"></div>
+      <div id="text"></div>
+    </div>
+  </main>
+
+  <header id="bar">
+    <button type="button" id="library-button" title="Library (L)">Library</button>
+    <button type="button" id="toc-button" title="Contents (T)">Contents</button>
+    <div class="where"><span id="title"></span><span id="where"></span></div>
+    <button type="button" id="view-button" title="Switch between one and two pages"></button>
+    <button type="button" id="type-button" title="Typeface, size and spacing">Aa</button>
+    <button type="button" id="fullscreen-button" title="Full screen (F11)"></button>
+  </header>
+
+  <div id="type-panel" hidden>
+    <div id="faces"></div>
+    <div class="row">
+      <span>Size</span>
+      <button type="button" data-adjust="scale" data-delta="-0.1" aria-label="Smaller">−</button>
+      <output id="scale-out"></output>
+      <button type="button" data-adjust="scale" data-delta="0.1" aria-label="Larger">+</button>
+    </div>
+    <div class="row">
+      <span>Line spacing</span>
+      <button type="button" data-adjust="spacing" data-delta="-0.1" aria-label="Tighter">−</button>
+      <output id="spacing-out"></output>
+      <button type="button" data-adjust="spacing" data-delta="0.1" aria-label="Looser">+</button>
+    </div>
+    <p class="note">Saved for this book</p>
+    <label class="toggle"><input type="checkbox" id="watch-toggle"> Show watch in full screen</label>
+  </div>
+
+  <aside id="toc" aria-label="Contents">
+    <h2>Contents</h2>
+    <nav id="toc-list"></nav>
+  </aside>
+
+  <svg id="clock" viewBox="-100 -100 200 200" hidden aria-hidden="true">
+    <defs>
+      <linearGradient id="clock-bezel" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#dcefff"/><stop offset=".45" stop-color="#8fc3ea"/><stop offset="1" stop-color="#4b82b0"/>
+      </linearGradient>
+      <linearGradient id="clock-accent" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#c4e3fa"/><stop offset=".5" stop-color="#7ab4e0"/><stop offset="1" stop-color="#4a80b0"/>
+      </linearGradient>
+      <radialGradient id="clock-dial" cx=".42" cy=".38" r=".75">
+        <stop offset="0" stop-color="#fffdf7"/><stop offset=".8" stop-color="#f1e8d6"/><stop offset="1" stop-color="#e2d5bc"/>
+      </radialGradient>
+    </defs>
+    <circle r="98" fill="url(#clock-bezel)"/>
+    <circle class="bezel-insert" r="96"/>
+    <g id="clock-bezel-marks"></g>
+    <circle r="83" fill="#0b1426" opacity=".55"/>
+    <circle r="81.5" fill="url(#clock-dial)"/>
+    <g id="clock-marks"></g>
+    <text class="brand" y="-25">One Page</text>
+    <g class="hands">
+      <g id="clock-hour"><rect class="hand" x="-3.2" y="-44" width="6.4" height="56"/><rect class="lume" x="-2" y="-42" width="4" height="15"/></g>
+      <g id="clock-minute"><rect class="hand" x="-2.4" y="-70" width="4.8" height="84"/><rect class="lume" x="-1.4" y="-68" width="2.8" height="18"/></g>
+      <g id="clock-second"><rect class="second" x="-.6" y="-78" width="1.2" height="98"/><circle class="second" r="3.2"/></g>
+      <circle r="1.6" fill="#c4e3fa"/>
+    </g>
+  </svg>
+  <div id="progress" hidden title=""><div></div></div>
+  <div id="viewer" hidden>
+    <figure>
+      <img id="viewer-image" alt="">
+      <figcaption><span id="viewer-caption"></span> <span id="viewer-count"></span></figcaption>
+    </figure>
+    <button type="button" class="viewer-step" data-step="-1" aria-label="Previous picture">‹</button>
+    <button type="button" class="viewer-step" data-step="1" aria-label="Next picture">›</button>
+  </div>
+  <div id="status" role="status" hidden></div>
+</body>
+</html>
