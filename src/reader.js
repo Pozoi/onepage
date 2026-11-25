@@ -940,9 +940,31 @@ function openExternal(url) {
   tauri.opener.openUrl(url).catch((err) => setStatus(`Couldn't open link: ${err}`, 6000));
 }
 
+function showHelp() {
+  closePanels();
+  $('#help').showModal();
+}
+
+function showAbout() {
+  tauri.app.getVersion()
+    .then((version) => { $('#about-version').textContent = `Version ${version}`; })
+    .catch(() => {});
+  $('#about').showModal();
+}
+
 /* ====================================================================== */
 /* Wiring                                                                 */
 /* ====================================================================== */
+
+$('#about-button').addEventListener('click', showAbout);
+$('#help-button').addEventListener('click', showHelp);
+$('#bar-help-button').addEventListener('click', showHelp);
+for (const dialog of document.querySelectorAll('dialog.sheet')) {
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog || event.target.closest('.close')) dialog.close();   // the backdrop or ×
+    else if (event.target.dataset.url) openExternal(event.target.dataset.url);
+  });
+}
 
 $('#choose').addEventListener('click', pickBook);
 $('#continue-button').addEventListener('click', () => openRecord(config.settings.lastBook));
@@ -1011,6 +1033,11 @@ addEventListener('keydown', (event) => {
   if (event.key === 'F11') {
     event.preventDefault();
     return setFullscreen(!state.fullscreen);
+  }
+  if (document.querySelector('dialog[open]')) return;   // a dialog handles Esc itself
+  if (event.key === 'F1' || (event.key === '?' && document.activeElement?.localName !== 'input')) {
+    event.preventDefault();
+    return showHelp();
   }
   if (viewerOpen()) {
     const moves = {

@@ -36,7 +36,7 @@
         <p id="shelf-empty" hidden>No books match.</p>
         <button type="button" id="shelf-more" hidden></button>
       </div>
-      <p class="hint">While reading, move the mouse to the top edge for controls · F11 full screen</p>
+      <p class="hint">While reading, move the mouse to the top edge for controls · F11 full screen · <button type="button" id="help-button" class="link">Help</button> · <button type="button" id="about-button" class="link">About</button></p>
     </section>
 
     <div id="book" hidden>
@@ -57,6 +57,7 @@
     <button type="button" id="view-button" title="Switch between one and two pages"></button>
     <button type="button" id="type-button" title="Typeface, size and spacing">Aa</button>
     <button type="button" id="fullscreen-button" title="Full screen (F11)"></button>
+    <button type="button" id="bar-help-button" title="Help (F1)" aria-label="Help">?</button>
   </header>
 
   <div id="type-panel" hidden>
@@ -109,6 +110,66 @@
     </g>
   </svg>
   <div id="progress" hidden title=""><div></div></div>
+  <dialog id="help" class="sheet wide" aria-labelledby="help-name">
+    <div class="about-body">
+      <button type="button" class="close" aria-label="Close">×</button>
+      <h2 id="help-name">Help</h2>
+
+      <h3>Turning pages</h3>
+      <dl>
+        <dt>→ ↓ PageDown Space</dt><dd>next page</dd>
+        <dt>← ↑ PageUp Shift+Space</dt><dd>previous page</dd>
+        <dt>Home / End</dt><dd>start / end of the book</dd>
+        <dt>Click</dt><dd>the right half of the book turns forward, the left half back</dd>
+      </dl>
+
+      <h3>While reading</h3>
+      <dl>
+        <dt>T</dt><dd>contents</dd>
+        <dt>L</dt><dd>library</dd>
+        <dt>I</dt><dd>pictures on the visible pages</dd>
+        <dt>+ / −</dt><dd>larger / smaller type</dd>
+        <dt>F11</dt><dd>full screen on or off</dd>
+        <dt>Esc</dt><dd>close a panel, then leave full screen</dd>
+        <dt>F1 or ?</dt><dd>this help</dd>
+      </dl>
+      <p>Move the mouse to the top edge of the screen for the toolbar: library, contents,
+        one or two pages, typeface and size, full screen.</p>
+
+      <h3>Pictures</h3>
+      <p>Click a picture, or press I, to see it as large as the window allows.
+        ← → move between the pictures on the visible pages; Esc, I or a click outside closes.</p>
+
+      <h3>Library</h3>
+      <p>Every book you open is kept in the library with your place, progress and its own
+        typography. The 12 most recently read are listed; “Show all” lists the rest. With more
+        books, press / to find one by title or author, and Enter to open the first match.
+        If you moved a book file, open it from the library and show where it is now — your page is kept.</p>
+
+      <h3>Your data</h3>
+      <p>Settings and the library are saved as JSON files in:</p>
+      <dl>
+        <dt>Linux</dt><dd><code>~/.config/app.onepage.reader/</code></dd>
+        <dt>Windows</dt><dd><code>%APPDATA%\app.onepage.reader\</code></dd>
+        <dt>macOS</dt><dd><code>~/Library/Application Support/app.onepage.reader/</code></dd>
+      </dl>
+    </div>
+  </dialog>
+  <dialog id="about" class="sheet" aria-labelledby="about-name">
+    <div class="about-body">
+      <button type="button" class="close" aria-label="Close">×</button>
+      <h2 id="about-name">One Page</h2>
+      <p class="version" id="about-version"></p>
+      <p>An EPUB reader for large screens, with two-page spreads and fine typography.</p>
+      <p class="links">
+        <button type="button" class="link" data-url="https://github.com/Pozoi/onepage">Source code</button>
+        <button type="button" class="link" data-url="https://github.com/Pozoi/onepage/issues">Report a problem</button>
+      </p>
+      <p class="small">© 2026 Stjepan Zlodi · MIT License</p>
+      <p class="small">Includes JSZip (MIT) and the typefaces EB Garamond, Literata, Crimson Pro,
+        Libre Baskerville and Inter (SIL Open Font License).</p>
+    </div>
+  </dialog>
   <div id="viewer" hidden>
     <figure>
       <img id="viewer-image" alt="">

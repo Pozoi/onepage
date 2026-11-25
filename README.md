@@ -23,6 +23,7 @@ each [release](../../releases).
 | + / −                    | type size         |
 | F11                      | full screen on/off |
 | Esc                      | close panel, then leave full screen |
+| F1 or ?                  | help               |
 
 Clicking the left or right half of the book also turns the page. While
 reading only the book and a thin progress line are shown (in full screen also a
