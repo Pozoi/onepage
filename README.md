@@ -66,17 +66,6 @@ Data is stored as JSON in the standard config folder:
 - `src/style.css` – the desk, the book, toolbar and contents drawer
 - `src-tauri/`    – the Tauri v2 desktop shell (config files, reading books from disk)
 
-## Releasing
-
-Versions are the release date as year.month.day, without leading zeros
-(26.11.25, 27.1.5), at most one release a day. Set it in `package.json`,
-`src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, then push a tag:
-
-    git tag v26.11.25 && git push origin v26.11.25
-
-GitHub Actions builds the installers and attaches them to a draft release,
-which you publish from the Releases page.
-
 ## License
 
 One Page is released under the [MIT License](LICENSE).
