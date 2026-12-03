@@ -128,6 +128,37 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .edges.right { left: 100%; width: calc(1px + (1 - var(--read, 0)) * 10px); border-radius: 0 2px 2px 0; }
 #book.single .edges.left { display: none; }
 
+/* Bookmarks: tabs sticking out of the book's edges (before the visible pages
+   on the left, after them on the right) and a ribbon on a bookmarked page. */
+.tabs {
+  position: absolute; top: 20px; bottom: 20px; width: 22px;
+  display: flex; flex-direction: column; gap: 6px;
+  pointer-events: none;
+}
+.tabs.before { right: calc(100% + 10px); align-items: flex-end; }
+.tabs.after { left: calc(100% + 10px); }
+.tab {
+  flex: 0 1 30px; min-height: 4px; width: 100%; padding: 0; border: 0;
+  background: linear-gradient(rgba(255, 255, 255, .15), rgba(0, 0, 0, .06)) var(--mark);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, .35);
+  pointer-events: auto;
+  transition: width .12s;
+}
+.tabs.before .tab { border-radius: 3px 0 0 3px; }
+.tabs.after .tab { border-radius: 0 3px 3px 0; }
+.tab:hover { width: calc(100% + 5px); filter: brightness(1.12); }
+
+.page.marked::after {
+  content: ""; position: absolute; top: -9px;
+  width: max(12px, calc(var(--font) * .8)); height: calc(var(--m-top) * .85);
+  background: linear-gradient(rgba(0, 0, 0, .1), transparent) var(--mark);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 7px), 0 100%);
+  pointer-events: none;
+}
+.verso.marked::after { left: calc(var(--m-outer) * .5); }
+.recto.marked::after { right: calc(var(--m-outer) * .5); }
+#book.single .recto.marked::after { right: calc(var(--m-inner) * .5); }
+
 .page {
   position: absolute; top: 0;
   width: var(--page-w); height: var(--page-h);
@@ -257,7 +288,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* ---------- Contents drawer ---------- */
 
-#toc {
+#toc, #marks {
   position: fixed; top: 0; bottom: 0; left: 0; z-index: 20;
   width: min(400px, 88vw);
   padding: 36px 30px 48px;
@@ -268,8 +299,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
   transform: translateX(-104%);
   transition: transform .3s ease;
 }
-#toc.open { transform: none; }
-#toc h2 {
+#marks { left: auto; right: 0; box-shadow: -10px 0 40px rgba(0, 0, 0, .45); transform: translateX(104%); }
+#toc.open, #marks.open { transform: none; }
+#toc h2, #marks h2 {
   margin: 0 0 18px; font-weight: 500; font-size: 12px;
   letter-spacing: .2em; text-transform: uppercase; color: var(--muted);
 }
@@ -285,6 +317,33 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #toc button.current { color: var(--accent); }
 #toc .pg { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
 #toc .group { color: var(--muted); }
+
+#marks-list { list-style: none; margin: 0; padding: 0; }
+#marks-list li { display: flex; align-items: flex-start; gap: 6px; border-bottom: 1px dotted rgba(43, 38, 32, .15); }
+#marks-list .open {
+  flex: 1; min-width: 0; padding: 9px 0; border: 0; background: none;
+  text-align: left; color: inherit;
+}
+#marks-list .place { display: flex; justify-content: space-between; gap: 1em; font-size: 12px; color: var(--muted); }
+#marks-list .place span:first-child::before {   /* the bookmark's colour */
+  content: ""; display: inline-block; width: 7px; height: 11px; margin-right: 7px; vertical-align: -1px;
+  background: var(--mark); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%);
+}
+#marks-list .place span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#marks-list .pg { flex: none; font-variant-numeric: tabular-nums; }
+#marks-list .snippet {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  margin-top: 3px; font-family: var(--book-font); font-size: 16px; line-height: 1.35;
+}
+#marks-list .open:hover .snippet, #marks-list .open.current .snippet { color: var(--accent); }
+#marks-list .remove {
+  flex: none; width: 28px; height: 28px; margin-top: 8px; border: 0; border-radius: 50%;
+  background: none; color: var(--muted); font-size: 20px; line-height: 1;
+  opacity: 0; transition: opacity .15s;
+}
+#marks-list li:hover .remove, #marks-list .remove:focus-visible { opacity: 1; }
+#marks-list .remove:hover { background: rgba(43, 38, 32, .08); color: var(--ink); }
+#marks-empty { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
 
 /* ---------- About ---------- */
 
@@ -311,7 +370,7 @@ dialog.sheet .close {
 }
 dialog.sheet .close:hover { background: rgba(255, 255, 255, .08); color: #ebe2d0; }
 
-dialog.sheet.wide { max-width: min(600px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; }
+dialog.sheet.wide { max-width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; }
 #help .about-body { text-align: left; }
 #help h2 { text-align: center; margin-bottom: 8px; }
 #help h3 {
@@ -366,6 +425,32 @@ dialog.sheet.wide { max-width: min(600px, calc(100vw - 32px)); max-height: calc(
   height: 3px;
   background: rgba(255, 255, 255, .06);
 }
+
+/* ---------- Go to page, and Back after a jump ---------- */
+
+#goto {
+  position: fixed; top: 24px; left: 50%; z-index: 15; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 16px; border-radius: 6px;
+  background: #f6f1e4 var(--noise); color: var(--ink);
+  font-size: 14px; box-shadow: 0 16px 40px rgba(0, 0, 0, .45);
+}
+#goto-input {
+  width: 4.5em; padding: 4px 8px; border: 1px solid rgba(43, 38, 32, .25); border-radius: 4px;
+  background: #fffdf9; font: inherit; font-size: 16px; text-align: center; font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+#goto-input:focus { outline: none; border-color: var(--accent); }
+#goto-total { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+#back {
+  position: fixed; left: 20px; bottom: 20px; z-index: 6;
+  padding: 7px 14px; border: 0; border-radius: 4px;
+  background: rgba(22, 18, 15, .9); color: #ebe2d0; font-size: 13px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+}
+#back:hover { background: rgba(40, 33, 27, .95); }
+
 #progress div {
   height: 100%;
   width: calc(var(--progress, 0) * 100%);

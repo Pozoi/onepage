@@ -16,7 +16,11 @@ each [release](../../releases).
 | → ↓ PageDown Space       | next page         |
 | ← ↑ PageUp Shift+Space   | previous page     |
 | Home / End               | start / end       |
+| 0–9, Enter               | go to page (type its number) |
+| Backspace                | back to where you were before a jump (contents, bookmark, link, page number) |
 | T                        | contents          |
+| B                        | bookmark this page (left page in two-page view), or remove its bookmark |
+| M                        | bookmarks list    |
 | L                        | library           |
 | I                        | pictures on the visible page(s), full screen; ← → between them, Esc or I to close |
 | /                        | find a book (in the library) |
@@ -28,7 +32,7 @@ each [release](../../releases).
 Clicking the left or right half of the book also turns the page. While
 reading only the book and a thin progress line are shown (in full screen also a
 small clock, when there is room beside the book); move the mouse to the top edge for the
-toolbar (library, contents, one/two pages, typography, full screen).
+toolbar (library, contents, bookmarks, one/two pages, typography, full screen).
 
 ## Build from source
 
