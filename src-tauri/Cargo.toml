@@ -1,6 +1,6 @@
 [package]
 name = "onepage"
-version = "26.11.25"
+version = "26.12.3"
 description = "An EPUB reader that looks like a printed book"
 edition = "2021"
 license = "MIT"
