@@ -62,15 +62,19 @@
 :where(.flow) h3 { font-size: 1.15em; font-style: italic; }
 :where(.flow) :is(h4, h5, h6) { margin: var(--lh) 0 .4em; font-size: 1em; font-weight: 600; break-after: avoid; }
 
-/* First paragraph of a chapter: drop cap and small capitals. */
-.op-opening::first-letter {
-  float: left;
+/* First paragraph of a chapter: a raised initial. The big first letter sits on
+   the first line's baseline and rises into the space above, so the text before
+   and after it lines up with its foot; line-height 0 keeps the line on the grid.
+   (No small capitals on the first line: the bundled fonts have none, and
+   WebKit's synthesized ones lose letters such as č and ž, which sit in a
+   separate font file.) */
+.op-drop {
   font-size: calc(var(--lh) * 2.15);
-  line-height: .8;
-  padding: .08em .07em 0 0;
+  line-height: 0;
+  margin-right: .02em;
   color: #5a2416;
 }
-.op-opening::first-line { font-variant-caps: small-caps; letter-spacing: .03em; }
+.op-drop-mark { font-size: var(--font); margin-right: .2em; color: #2b2620; }   /* a dash or quote before it */
 
 :where(.flow) blockquote { margin: calc(var(--lh) * .5) 1.4em; font-size: .95em; }
 :where(.flow) :is(ul, ol) { margin: calc(var(--lh) * .5) 0; padding-left: 1.6em; }

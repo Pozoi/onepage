@@ -22,7 +22,8 @@ const TYPE_LIMITS = { scale: [0.7, 1.8], spacing: [1.2, 2] };
 
 /* Persistent data, stored as JSON in the OS config folder (see main.rs).
    library.books is keyed by the book's identifier and holds: path, title,
-   author, firstOpened, lastOpened, position, page, total, progress, typography. */
+   author, firstOpened, lastOpened, position, page, total, progress, typography,
+   bookmarks. */
 const config = {
   settings: { twoPages: true, lastBook: null, hintShown: false, watch: false },
   library: { books: {} },
@@ -65,6 +66,9 @@ const ui = {
   viewButton: $('#view-button'), typeButton: $('#type-button'), fullscreenButton: $('#fullscreen-button'),
   typePanel: $('#type-panel'), faces: $('#faces'),
   toc: $('#toc'), tocList: $('#toc-list'), status: $('#status'),
+  marks: $('#marks'), marksList: $('#marks-list'), marksEmpty: $('#marks-empty'),
+  tabsBefore: $('.tabs.before'), tabsAfter: $('.tabs.after'),
+  goto: $('#goto'), gotoInput: $('#goto-input'), back: $('#back'),
   progress: $('#progress'), clock: $('#clock'),
   continueBox: $('#continue'), emptyTitle: $('#empty-title'), shelf: $('#shelf'), shelfList: $('#shelf-list'),
   shelfFilter: $('#shelf-filter'), shelfEmpty: $('#shelf-empty'), shelfMore: $('#shelf-more'),
@@ -84,6 +88,10 @@ const state = {
   pitch: 1,            // px between the starts of two neighbouring pages
   sectionStarts: [],   // first page of every chapter file
   tocFlat: [],         // TOC entries in reading order, with .page
+  anchor: null,        // the reader's place as a text anchor, see anchorAt()
+  textIndex: [],       // per chapter: its text nodes and pictures, see textIndex()
+  marks: [],           // bookmarks with the page each is on now
+  back: null,          // where the last jump came from (a text anchor), for Back
 };
 
 /* ====================================================================== */
@@ -226,6 +234,44 @@ async function parseEpub(data, fileName) {
 const UNSAFE = 'script, iframe, frame, frameset, object, embed, form, link, meta, base, title, style';
 
 /** Make imported chapter content safe and self-contained. */
+/** A paragraph of running text (the drop cap goes on the first one), not an
+    empty line, a date or an epigraph. */
+function isBodyText(p) {
+  const text = p.textContent.trim();
+  if (!/^[\p{P}\s]*[\p{L}\p{N}]/u.test(text)) return false;
+  if (p.closest('blockquote')) return false;
+  if (/text-align:\s*(right|center)/i.test(p.getAttribute('style') || '') || /right|center/i.test(p.getAttribute('align') || '')) return false;
+  const only = p.children.length === 1 ? p.firstElementChild : null;   // all italic: a date or an epigraph
+  return !(only && /^(em|i)$/.test(only.localName) && only.textContent.trim() === text);
+}
+
+/* The drop cap is the first letter; a dash or quote before it (dialogue)
+   stays small beside it. Wrapped in elements rather than ::first-letter, which
+   would enlarge the dash. The characters are unchanged, so text anchors hold. */
+function dropCap(p) {
+  const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+  for (let node; (node = walker.nextNode());) {
+    const m = node.data.match(/^(\s*)([\p{P}\s]*?)([\p{L}\p{N}])/u);
+    if (!m) {
+      if (node.data.trim()) return;   // something other than punctuation comes first
+      continue;
+    }
+    const [whole, lead, mark, letter] = m;
+    const drop = document.createElement('span');
+    drop.className = 'op-drop';
+    if (mark) {
+      const small = document.createElement('span');
+      small.className = 'op-drop-mark';
+      small.textContent = mark;
+      drop.append(small);
+    }
+    drop.append(letter);
+    node.data = node.data.slice(whole.length);
+    node.before(...(lead ? [lead] : []), drop);
+    return;
+  }
+}
+
 async function prepareSection(section, from, index, blobUrl, targetOf) {
   section.querySelectorAll(UNSAFE).forEach((el) => el.remove());
 
@@ -263,9 +309,11 @@ async function prepareSection(section, from, index, blobUrl, targetOf) {
   } else if (heading) {
     section.classList.add('op-titled');
     const opening = [...section.querySelectorAll('p')].find((p) =>
-      (heading.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING)
-      && p.textContent.trim().length > 100);
-    opening?.classList.add('op-opening');
+      (heading.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING) && isBodyText(p));
+    if (opening) {
+      opening.classList.add('op-opening');
+      dropCap(opening);
+    }
   }
 }
 
@@ -324,7 +372,7 @@ async function openPath(path, fromLibrary = false) {
     const now = new Date().toISOString();
     const record = (config.library.books[book.id] ??= {
       firstOpened: now,
-      position: { section: 0, frac: 0 },
+      position: { section: 0, offset: 0 },
       progress: 0,
       typography: { ...DEFAULT_TYPE },
     });
@@ -464,6 +512,7 @@ function showLibrary() {
   ui.bar.classList.remove('show');
   ui.book.hidden = true;
   ui.progress.hidden = true;
+  hideBack();
   updateClock();
   ui.welcome.hidden = false;
   document.title = 'One Page';
@@ -503,7 +552,8 @@ async function mount(book, record) {
   flow.append(...book.sections, end);
   shadow.replaceChildren(bookCss, ownCss, flow);
 
-  Object.assign(state, { flow, end, page: 0, laidOut: false, tocFlat: flatten(book.toc) });
+  Object.assign(state, { flow, end, page: 0, laidOut: false, tocFlat: flatten(book.toc), textIndex: [], marks: [], back: null });
+  hideBack();
   closePanels();
   state.reading = true;
   ui.welcome.hidden = true;
@@ -513,6 +563,7 @@ async function mount(book, record) {
 
   await cssReady;
   await Promise.all([...flow.querySelectorAll('img')].map((img) => img.decode().catch(() => {})));
+  await loadFaces({ ...DEFAULT_TYPE, ...record.typography }.face);
   layout(record.position);
   await document.fonts.ready;
   relayout();
@@ -558,15 +609,17 @@ function layout(anchor) {
     const el = findTarget(entry.target);
     entry.page = el ? pageOf(el) : -1;
   }
+  placeBookmarks();
   state.laidOut = true;
-  goTo(pageOfAnchor(anchor), true);
+  goTo(pageOfAnchor(anchor), true, Number.isFinite(anchor?.offset) ? anchor : null);
+  if (!ui.back.hidden) labelBack();
   updateClock();
 }
 
 /** Re-paginate (after resize, type or view change) without losing the place. */
 function relayout(change) {
   if (!state.flow || !state.reading || !state.laidOut) { change?.(); return; }
-  const anchor = currentAnchor();
+  const anchor = state.anchor;
   change?.();
   layout(anchor);
 }
@@ -582,27 +635,124 @@ function findTarget(target) {
   return shadow.getElementById(target) || shadow.getElementById(target.split('-')[0]);
 }
 
-/* Positions are stored as "chapter + fraction through it", which survives
-   re-pagination at a different window or type size. */
+/* Places in the book are stored as a text anchor: chapter + the number of
+   characters into it (a picture counts as one). Unlike a page number it
+   survives re-pagination at any window size, typeface or type size. */
 
-/** Anchor at the middle of what is visible, so rounding never drifts the place. */
-const currentAnchor = () => anchorOf(state.page + step() / 2);
+const PICTURES = new Set(['img', 'svg', 'video']);
 
-function anchorOf(page) {
-  page = Math.max(0, page);
-  const starts = state.sectionStarts;
-  let i = 0;
-  while (i + 1 < starts.length && starts[i + 1] <= page) i++;
-  const end = i + 1 < starts.length ? starts[i + 1] : state.total;
-  return { section: i, frac: (page - starts[i]) / Math.max(1, end - starts[i]) };
+/** A chapter's text nodes and pictures in reading order, with where each starts. */
+function textIndex(section) {
+  if (state.textIndex[section]) return state.textIndex[section];
+  const walker = document.createTreeWalker(state.book.sections[section], NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+    acceptNode: (node) => (node.nodeType === Node.TEXT_NODE
+      ? (node.parentElement.closest('svg') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+      : (PICTURES.has(node.localName) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP)),
+  });
+  const items = [], starts = [];
+  let text = '';
+  for (let node; (node = walker.nextNode());) {
+    items.push(node);
+    starts.push(text.length);
+    text += node.nodeType === Node.TEXT_NODE ? node.data : '￼';
+  }
+  return (state.textIndex[section] = { items, starts, text });
 }
 
-function pageOfAnchor({ section = 0, frac = 0 } = {}) {
+const itemLength = (node) => (node.nodeType === Node.TEXT_NODE ? node.length : 1);
+
+/** First index in [lo, hi) where test() is true; indexes where it gives null are skipped. */
+function firstTrue(lo, hi, test) {
+  let found = hi;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    let probe = mid, result = null;
+    while (probe < hi && (result = test(probe)) === null) probe++;
+    if (result === false) lo = probe + 1;
+    else { if (result) found = probe; hi = mid; }
+  }
+  return found;
+}
+
+const pageAtX = (x, flowLeft) => Math.max(0, Math.floor((x - flowLeft + 2) / state.pitch));
+
+/** Page of character k of a text node (or of a picture); null when it has no box. */
+function pageAt(node, k, flowLeft) {
+  let rect;
+  if (node.nodeType === Node.TEXT_NODE) {
+    const range = document.createRange();
+    range.setStart(node, k);
+    range.setEnd(node, k + 1);
+    rect = range.getClientRects()[0];
+  } else {
+    rect = node.getClientRects()[0];
+  }
+  return rect ? pageAtX(rect.left, flowLeft) : null;
+}
+
+/** Where `page` begins: the first character (or picture) on it or after it. */
+function anchorAt(page) {
+  page = Math.max(0, page);
+  const starts = state.sectionStarts;
+  let section = 0;
+  while (section + 1 < starts.length && starts[section + 1] <= page) section++;
+  const { items, starts: at, text } = textIndex(section);
+  const left = state.flow.getBoundingClientRect().left;
+  const i = firstTrue(0, items.length, (j) => {
+    const node = items[j];
+    const rects = node.nodeType === Node.TEXT_NODE ? rangeOver(node).getClientRects() : node.getClientRects();
+    return rects.length ? pageAtX(rects[rects.length - 1].left, left) >= page : null;
+  });
+  // A page with none of the chapter's text (an empty page after its end):
+  // anchor to the chapter's last character, so the place is never empty.
+  if (i === items.length) return { section, offset: lastBoxed(section, left)?.offset ?? text.length };
+  const node = items[i];
+  const k = firstTrue(0, itemLength(node), (c) => {
+    const p = pageAt(node, c, left);
+    return p === null ? null : p >= page;
+  });
+  return { section, offset: at[i] + k };
+}
+
+/** The chapter's last character (or picture) that has a box, with its page. */
+function lastBoxed(section, flowLeft) {
+  const { items, starts: at } = textIndex(section);
+  for (let j = items.length - 1; j >= 0; j--) {
+    for (let k = itemLength(items[j]) - 1; k >= 0; k--) {
+      const page = pageAt(items[j], k, flowLeft);
+      if (page !== null) return { offset: at[j] + k, page };
+    }
+  }
+  return null;
+}
+
+function rangeOver(node) {
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  return range;
+}
+
+function pageOfAnchor({ section = 0, offset, frac = 0 } = {}) {
   const starts = state.sectionStarts;
   const i = Math.min(section, starts.length - 1);
-  if (!(i >= 0) || !Number.isFinite(frac)) return 0;
+  if (!(i >= 0)) return 0;
   const end = i + 1 < starts.length ? starts[i + 1] : state.total;
-  return starts[i] + Math.floor(frac * (end - starts[i]) + 0.01);
+  if (!Number.isFinite(offset)) {
+    // Stored by an earlier version: a fraction of the chapter's pages.
+    return Number.isFinite(frac) ? starts[i] + Math.floor(frac * (end - starts[i]) + 0.01) : starts[i];
+  }
+  const { items, starts: at } = textIndex(i);
+  const left = state.flow.getBoundingClientRect().left;
+  let j = Math.max(0, firstTrue(0, at.length, (x) => at[x] > offset) - 1);
+  // Collapsed white space has no box: use the next character that has one.
+  for (let k = Math.max(0, offset - (at[j] ?? 0)); j < items.length; j++, k = 0) {
+    for (const len = itemLength(items[j]); k < len; k++) {
+      const page = pageAt(items[j], k, left);
+      if (page !== null) return page;
+    }
+  }
+  // Past the text (saved on an empty page by an earlier version): its last page with text.
+  return lastBoxed(i, left)?.page ?? starts[i];
 }
 
 /* ====================================================================== */
@@ -612,18 +762,23 @@ function pageOfAnchor({ section = 0, frac = 0 } = {}) {
 /* In two-page view the book opens like a printed one: page 1 is on the
    right, so left pages always carry even numbers. state.page is the left
    page index (-1 is the blank page facing page 1). */
-function goTo(page, force = false) {
+function goTo(page, force = false, anchor = null) {
   if (!state.flow || !state.reading || !state.laidOut) return;
+  // The text reflowed since it was paginated (a late font): re-paginate first, keeping the place.
+  if (!force && pageOf(state.end) + 1 !== state.total) return relayout();
   const two = config.settings.twoPages;
   page = Math.max(two ? -1 : 0, Math.min(page, state.total - 1));
   if (two && page % 2 === 0) page -= 1;
   if (page === state.page && !force) return;
   state.page = page;
   state.flow.style.transform = `translateX(${-page * state.pitch}px)`;
+  // Re-pagination passes the place it keeps, so repeated changes never drift it.
+  state.anchor = anchor || anchorAt(page);
   const visible = decorate();
+  drawBookmarks();
 
   Object.assign(state.record, {
-    position: currentAnchor(),
+    position: state.anchor,
     page: visible[0] + 1,
     total: state.total,
     progress: (visible.at(-1) + 1) / state.total,
@@ -637,7 +792,63 @@ const prev = () => goTo(state.page - step());
 
 function jump(target) {
   const el = findTarget(target);
-  if (el) goTo(pageOf(el));
+  if (el) leap(pageOf(el));
+}
+
+/* Back: a jump away from the reading place (contents, link, bookmark, page
+   number) remembers where it came from. Going back swaps the
+   two places, so Backspace twice returns to where the jump led. */
+
+/** Go to a page far away, remembering the place left behind. */
+function leap(page) {
+  const from = state.anchor, before = state.page;
+  goTo(page);
+  if (state.page === before) return;
+  state.back = from;
+  showBack();
+}
+
+function goBack() {
+  if (!state.back) return;
+  const to = state.back;
+  state.back = state.anchor;
+  goTo(pageOfAnchor(to), false, to);
+  showBack();
+}
+
+let backTimer;
+function showBack() {
+  labelBack();
+  ui.back.hidden = false;
+  clearTimeout(backTimer);
+  backTimer = setTimeout(hideBack, 10000);   // Backspace keeps working after it fades
+}
+
+const labelBack = () => { ui.back.textContent = `← Back to page ${pageOfAnchor(state.back) + 1}`; };
+
+function hideBack() {
+  clearTimeout(backTimer);
+  ui.back.hidden = true;
+}
+
+/* Go to page: typing a digit while reading opens the box with that digit. */
+function openGoto(digit) {
+  closePanels();
+  ui.gotoInput.value = digit;
+  $('#goto-total').textContent = `of ${state.total}`;
+  ui.goto.hidden = false;
+  ui.gotoInput.focus();
+}
+
+function closeGoto() {
+  ui.goto.hidden = true;
+  ui.gotoInput.blur();
+}
+
+function submitGoto() {
+  const n = parseInt(ui.gotoInput.value, 10);
+  closeGoto();
+  if (n > 0) leap(Math.min(n, state.total) - 1);
 }
 
 function sectionTitle(page) {
@@ -743,6 +954,141 @@ function showPicture(delta) {
 }
 
 /* ====================================================================== */
+/* Bookmarks                                                              */
+/* ====================================================================== */
+
+/* record.bookmarks holds text anchors in reading order, each with the words
+   it starts at (to show in the list, and to find the place again should the
+   book file change). Their pages are worked out again after every layout. */
+
+function placeBookmarks() {
+  state.marks = (state.record.bookmarks || []).map((mark, i) => ({ mark, page: bookmarkPage(mark), color: markColor(mark, i) }));
+}
+
+function bookmarkPage({ section, offset, snippet }) {
+  section = Math.min(section, state.sectionStarts.length - 1);
+  const { text } = textIndex(section);
+  if (snippet && !text.startsWith(snippet, offset)) {
+    const found = text.indexOf(snippet);
+    if (found >= 0) offset = found;
+  }
+  return pageOfAnchor({ section, offset });
+}
+
+/* Ribbon colours. A bookmark keeps the one it was given; a new one takes a colour
+   no other bookmark in the book has, while there is one. */
+const MARK_COLORS = ['#d8503c', '#e3a12f', '#5ea84f', '#4a8fd0', '#a65bb0', '#33a99c'];
+const markColor = (mark, i) => MARK_COLORS[(mark.color ?? i) % MARK_COLORS.length];
+
+function freeColor(marks) {
+  const used = marks.map((mark, i) => (mark.color ?? i) % MARK_COLORS.length);
+  const free = MARK_COLORS.findIndex((_, c) => !used.includes(c));
+  return free >= 0 ? free : marks.length % MARK_COLORS.length;
+}
+
+/** The stored words for display, cut at the last whole word. */
+const snippetText = (mark) => (mark.snippet || '').replace(/[\s\uFFFC]+/g, ' ').trim().replace(/\s+\S*$/, '…') || 'Picture';
+
+/** B: bookmark the left page (the right one on the opening spread), or remove the bookmarks on the visible pages. */
+function toggleBookmark() {
+  const record = state.record;
+  const first = Math.max(0, state.page), last = state.page + step() - 1;
+  const here = state.marks.filter(({ page }) => page >= first && page <= last).map(({ mark }) => mark);
+  if (here.length) {
+    record.bookmarks = record.bookmarks.filter((mark) => !here.includes(mark));
+    setStatus(here.length > 1 ? 'Bookmarks removed' : 'Bookmark removed', 2000);
+  } else {
+    const anchor = anchorAt(first);
+    const snippet = textIndex(anchor.section).text.slice(anchor.offset, anchor.offset + 80);
+    const color = freeColor(record.bookmarks || []);
+    record.bookmarks = [...(record.bookmarks || []), { ...anchor, snippet, color, created: new Date().toISOString() }]
+      .sort((a, b) => a.section - b.section || a.offset - b.offset);
+    setStatus('Bookmarked', 2000);
+  }
+  bookmarksChanged();
+}
+
+function removeBookmark(mark) {
+  state.record.bookmarks = state.record.bookmarks.filter((m) => m !== mark);
+  bookmarksChanged();
+}
+
+function bookmarksChanged() {
+  persist('library');
+  placeBookmarks();
+  drawBookmarks();
+  if (ui.marks.classList.contains('open')) renderMarks();
+}
+
+/** A ribbon on each visible page that is bookmarked; tabs on the book's edges for the bookmarks before and after. */
+function drawBookmarks() {
+  const two = config.settings.twoPages;
+  const slots = two ? [[ui.verso, state.page], [ui.recto, state.page + 1]] : [[ui.recto, state.page]];
+  for (const [el, n] of slots) {
+    const here = state.marks.find(({ page }) => page === n);
+    el.classList.toggle('marked', Boolean(here));
+    if (here) el.style.setProperty('--mark', here.color);
+  }
+  const first = state.page, last = state.page + step() - 1;
+  const tab = ({ mark, page, color }) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'tab';
+    button.style.setProperty('--mark', color);
+    button.dataset.page = page;
+    button.title = `Page ${page + 1} — ${snippetText(mark)}`;
+    return button;
+  };
+  ui.tabsBefore.replaceChildren(...state.marks.filter(({ page }) => page < first).map(tab));
+  ui.tabsAfter.replaceChildren(...state.marks.filter(({ page }) => page > last).map(tab));
+}
+
+function renderMarks() {
+  const first = state.page, last = state.page + step() - 1;
+  ui.marksEmpty.hidden = state.marks.length > 0;
+  ui.marksList.replaceChildren(...state.marks.map(({ mark, page, color }) => {
+    const li = document.createElement('li');
+    li.style.setProperty('--mark', color);
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'open';
+    open.classList.toggle('current', page >= first && page <= last);
+    const place = document.createElement('span');
+    place.className = 'place';
+    const chapter = document.createElement('span');
+    chapter.textContent = sectionTitle(page) || state.book.shortTitle;
+    const pg = document.createElement('span');
+    pg.className = 'pg';
+    pg.textContent = page + 1;
+    place.append(chapter, pg);
+    const snippet = document.createElement('span');
+    snippet.className = 'snippet';
+    snippet.textContent = snippetText(mark);
+    open.append(place, snippet);
+    open.addEventListener('click', () => { closePanels(); leap(page); });
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'remove';
+    remove.textContent = '×';
+    remove.title = 'Remove bookmark';
+    remove.addEventListener('click', () => removeBookmark(mark));
+
+    li.append(open, remove);
+    return li;
+  }));
+}
+
+function toggleMarks() {
+  if (!state.reading) return;
+  if (ui.marks.classList.contains('open')) return closePanels();
+  closePanels();
+  renderMarks();
+  ui.marks.classList.add('open');
+  $('.current', ui.marks)?.scrollIntoView({ block: 'center' });
+}
+
+/* ====================================================================== */
 /* Panels: contents drawer, typography                                    */
 /* ====================================================================== */
 
@@ -825,11 +1171,25 @@ function toggleTypePanel() {
 /** Change this book's typography and re-paginate, keeping the place. */
 function setTypography(patch) {
   if (!state.reading) return;
-  relayout(() => {
-    state.record.typography = { ...DEFAULT_TYPE, ...state.record.typography, ...patch };
-    persist('library');
-  });
-  if (!ui.typePanel.hidden) renderTypePanel();
+  const apply = () => {
+    relayout(() => {
+      state.record.typography = { ...DEFAULT_TYPE, ...state.record.typography, ...patch };
+      persist('library');
+    });
+    if (!ui.typePanel.hidden) renderTypePanel();
+  };
+  if (patch.face) loadFaces(patch.face).then(apply); else apply();
+}
+
+/* Load the typeface (regular, italic, bold) for every character in the book
+   before paginating. Web fonts otherwise arrive piecemeal (accented letters
+   are a separate file) after the pages are counted, and WebKit does not
+   report it, so the page count would be stale. */
+function loadFaces(face) {
+  const stack = (TYPEFACES[face] || TYPEFACES.garamond).stack;
+  const chars = [...new Set(state.flow.textContent)].join('');
+  return Promise.all(['', 'italic ', 'bold ', 'italic bold ']
+    .map((style) => document.fonts.load(`${style}16px ${stack}`, chars).catch(() => {})));
 }
 
 function adjustTypography(key, delta) {
@@ -840,12 +1200,14 @@ function adjustTypography(key, delta) {
 
 function closePanels() {
   ui.toc.classList.remove('open');
+  if (!ui.goto.hidden) closeGoto();
+  ui.marks.classList.remove('open');
   ui.typePanel.hidden = true;
   ui.typeButton.classList.remove('active');
   if (!ui.bar.matches(':hover')) ui.bar.classList.remove('show');
 }
 
-const panelOpen = () => ui.toc.classList.contains('open') || !ui.typePanel.hidden;
+const panelOpen = () => ui.toc.classList.contains('open') || ui.marks.classList.contains('open') || !ui.typePanel.hidden;
 
 /* ====================================================================== */
 /* Window: view mode, full screen, status                                 */
@@ -984,6 +1346,7 @@ ui.shelfMore.addEventListener('click', () => {
 });
 $('#library-button').addEventListener('click', showLibrary);
 $('#toc-button').addEventListener('click', toggleToc);
+$('#marks-button').addEventListener('click', toggleMarks);
 ui.typeButton.addEventListener('click', toggleTypePanel);
 ui.viewButton.addEventListener('click', toggleView);
 ui.fullscreenButton.addEventListener('click', () => setFullscreen(!state.fullscreen));
@@ -992,6 +1355,18 @@ $('#watch-toggle').addEventListener('change', (event) => {
   persist('settings');
   updateClock();
 });
+ui.back.addEventListener('click', goBack);
+ui.gotoInput.addEventListener('input', () => {
+  ui.gotoInput.value = ui.gotoInput.value.replace(/\D/g, '').slice(0, 6);
+});
+ui.gotoInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') submitGoto();
+  else if (event.key === 'Escape') closeGoto();
+  else return;
+  event.preventDefault();
+  event.stopPropagation();
+});
+ui.gotoInput.addEventListener('blur', () => { ui.goto.hidden = true; });
 for (const button of ui.typePanel.querySelectorAll('[data-adjust]')) {
   button.addEventListener('click', () => adjustTypography(button.dataset.adjust, Number(button.dataset.delta)));
 }
@@ -1014,6 +1389,8 @@ shadow.addEventListener('click', (event) => {
 
 // Clicking the left or right part of the book turns the page.
 ui.book.addEventListener('click', (event) => {
+  const tab = event.target.closest('.tab');
+  if (tab) { closePanels(); return leap(Number(tab.dataset.page)); }
   if (panelOpen()) return closePanels();
   if (String(getSelection())) return;
   const box = ui.book.getBoundingClientRect();
@@ -1035,6 +1412,7 @@ addEventListener('keydown', (event) => {
     return setFullscreen(!state.fullscreen);
   }
   if (document.querySelector('dialog[open]')) return;   // a dialog handles Esc itself
+  if (event.target === ui.gotoInput) return;            // typing a page number
   if (event.key === 'F1' || (event.key === '?' && document.activeElement?.localName !== 'input')) {
     event.preventDefault();
     return showHelp();
@@ -1067,11 +1445,18 @@ addEventListener('keydown', (event) => {
     ' ': event.shiftKey ? prev : next,
     Home: () => goTo(-1), End: () => goTo(state.total),
     t: toggleToc, T: toggleToc,
+    b: toggleBookmark, B: toggleBookmark,
+    m: toggleMarks, M: toggleMarks,
+    Backspace: goBack,
     l: showLibrary, L: showLibrary,
     i: () => openViewer(), I: () => openViewer(),
     '+': () => adjustTypography('scale', 0.1), '=': () => adjustTypography('scale', 0.1),
     '-': () => adjustTypography('scale', -0.1),
   };
+  if (/^[0-9]$/.test(event.key)) {
+    event.preventDefault();
+    return openGoto(event.key);
+  }
   if (actions[event.key]) {
     event.preventDefault();
     actions[event.key]();

@@ -40,6 +40,8 @@
     </section>
 
     <div id="book" hidden>
+      <div class="tabs before"></div>
+      <div class="tabs after"></div>
       <div class="binding"></div>
       <div class="edges left"></div>
       <div class="edges right"></div>
@@ -53,6 +55,7 @@
   <header id="bar">
     <button type="button" id="library-button" title="Library (L)">Library</button>
     <button type="button" id="toc-button" title="Contents (T)">Contents</button>
+    <button type="button" id="marks-button" title="Bookmarks (M)">Bookmarks</button>
     <div class="where"><span id="title"></span><span id="where"></span></div>
     <button type="button" id="view-button" title="Switch between one and two pages"></button>
     <button type="button" id="type-button" title="Typeface, size and spacing">Aa</button>
@@ -83,6 +86,12 @@
     <nav id="toc-list"></nav>
   </aside>
 
+  <aside id="marks" aria-label="Bookmarks">
+    <h2>Bookmarks</h2>
+    <ol id="marks-list"></ol>
+    <p id="marks-empty">No bookmarks yet. Press B to bookmark the page you are reading.</p>
+  </aside>
+
   <svg id="clock" viewBox="-100 -100 200 200" hidden aria-hidden="true">
     <defs>
       <linearGradient id="clock-bezel" x1="0" y1="0" x2="1" y2="1">
@@ -110,6 +119,12 @@
     </g>
   </svg>
   <div id="progress" hidden title=""><div></div></div>
+  <div id="goto" hidden>
+    <label for="goto-input">Go to page</label>
+    <input id="goto-input" inputmode="numeric" autocomplete="off" spellcheck="false">
+    <span id="goto-total"></span>
+  </div>
+  <button type="button" id="back" hidden></button>
   <dialog id="help" class="sheet wide" aria-labelledby="help-name">
     <div class="about-body">
       <button type="button" class="close" aria-label="Close">×</button>
@@ -120,12 +135,16 @@
         <dt>→ ↓ PageDown Space</dt><dd>next page</dd>
         <dt>← ↑ PageUp Shift+Space</dt><dd>previous page</dd>
         <dt>Home / End</dt><dd>start / end of the book</dd>
+        <dt>0–9, Enter</dt><dd>go to a page: type its number</dd>
+        <dt>Backspace</dt><dd>back to where you were before a jump</dd>
         <dt>Click</dt><dd>the right half of the book turns forward, the left half back</dd>
       </dl>
 
       <h3>While reading</h3>
       <dl>
         <dt>T</dt><dd>contents</dd>
+        <dt>B</dt><dd>bookmark this page, or remove its bookmark</dd>
+        <dt>M</dt><dd>bookmarks list</dd>
         <dt>L</dt><dd>library</dd>
         <dt>I</dt><dd>pictures on the visible pages</dd>
         <dt>+ / −</dt><dd>larger / smaller type</dd>
@@ -133,8 +152,19 @@
         <dt>Esc</dt><dd>close a panel, then leave full screen</dd>
         <dt>F1 or ?</dt><dd>this help</dd>
       </dl>
-      <p>Move the mouse to the top edge of the screen for the toolbar: library, contents,
+      <p>Move the mouse to the top edge of the screen for the toolbar: library, contents, bookmarks,
         one or two pages, typeface and size, full screen.</p>
+
+      <h3>Bookmarks</h3>
+      <p>B bookmarks the page you are reading (in two-page view the left one). Bookmarks
+        stay with the words, not the page number, so they keep their place when you change
+        the type or the window. Bookmarks behind you stick out of the book's left edge,
+        those ahead out of the right edge; click one to go there. M lists them all.</p>
+
+      <h3>Jumping around</h3>
+      <p>Type a page number while reading and press Enter to go there. After any jump
+        (a page number, the contents, a bookmark, a link) a “Back to page …” button shows
+        for a moment; Backspace goes back at any time until the next jump.</p>
 
       <h3>Pictures</h3>
       <p>Click a picture, or press I, to see it as large as the window allows.

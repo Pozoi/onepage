@@ -3,6 +3,7 @@
 
 use std::{fs, io::ErrorKind, path::PathBuf};
 use tauri::{ipc::Response, AppHandle, Manager};
+use tauri_plugin_window_state::StateFlags;
 
 /// The only config files the frontend may read or write. They live in the
 /// OS config folder: ~/.config/app.onepage.reader on Linux,
@@ -57,6 +58,13 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        // Reopen the window at the size, place and maximized state it was
+        // closed in (but never full screen: the app always starts in a window).
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(StateFlags::all() & !StateFlags::FULLSCREEN)
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![read_config, write_config, read_book])
         .run(tauri::generate_context!())
         .expect("error while running One Page");
